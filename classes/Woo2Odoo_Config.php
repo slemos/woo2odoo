@@ -47,7 +47,7 @@ class Woo2Odoo_Config {
 	}
 
 	/**
-	 * Master switch: may the plugin sync anything with Odoo?
+	 * Master switch, raw value: may the plugin talk to Odoo or to the stock service at all?
 	 *
 	 * Disabled ONLY when explicitly turned off, so an installation that never
 	 * stored `export_order` (or stored the old checkbox value 'true') keeps
@@ -55,18 +55,77 @@ class Woo2Odoo_Config {
 	 *  - constant WOO2ODOO_SYNC_DISABLED === true (wp-config.php, works before
 	 *    the plugin is ever configured, e.g. on a freshly activated site), or
 	 *  - setting export_order === 'false'.
+	 *
+	 * @return bool
+	 */
+	private static function master_enabled(): bool {
+		if ( defined( 'WOO2ODOO_SYNC_DISABLED' ) && true === constant( 'WOO2ODOO_SYNC_DISABLED' ) ) {
+			return false;
+		}
+		return 'false' !== self::get( 'export_order', '' );
+	}
+
+	/**
+	 * May orders, refunds, cancellations and customers go to Odoo?
+	 *
+	 * Needs the master switch ON and the orders switch ON. The orders switch is the
+	 * setting `sync_orders` ('false' = off, unset = on) or, before the plugin is
+	 * configured, the constant WOO2ODOO_ORDERS_DISABLED === true. A store that only
+	 * wants the stock (the B2B site) turns this one off and leaves the master on.
 	 * The result passes through the `woo2odoo_sync_enabled` filter.
 	 *
 	 * @return bool
 	 */
 	public static function sync_enabled(): bool {
-		$enabled = true;
-		if ( defined( 'WOO2ODOO_SYNC_DISABLED' ) && true === constant( 'WOO2ODOO_SYNC_DISABLED' ) ) {
+		$enabled = self::master_enabled();
+		if ( $enabled && defined( 'WOO2ODOO_ORDERS_DISABLED' ) && true === constant( 'WOO2ODOO_ORDERS_DISABLED' ) ) {
 			$enabled = false;
-		} elseif ( 'false' === self::get( 'export_order', '' ) ) {
+		} elseif ( $enabled && 'false' === self::get( 'sync_orders', '' ) ) {
 			$enabled = false;
 		}
 		return (bool) apply_filters( 'woo2odoo_sync_enabled', $enabled );
+	}
+
+	/**
+	 * May the scheduled stock job update WooCommerce stock? Follows the master switch
+	 * only, so it keeps running when orders are switched off. Filter: `woo2odoo_stock_enabled`.
+	 *
+	 * @return bool
+	 */
+	public static function stock_enabled(): bool {
+		return (bool) apply_filters( 'woo2odoo_stock_enabled', self::master_enabled() );
+	}
+
+	/** Where the stock numbers come from: Odoo directly (default) or the stock service. */
+	public const STOCK_SOURCE_ODOO    = 'odoo';
+	public const STOCK_SOURCE_SERVICE = 'service';
+
+	/**
+	 * @return string One of the STOCK_SOURCE_* constants.
+	 */
+	public static function stock_source(): string {
+		return self::STOCK_SOURCE_SERVICE === self::get( 'stock_source', self::STOCK_SOURCE_ODOO )
+			? self::STOCK_SOURCE_SERVICE
+			: self::STOCK_SOURCE_ODOO;
+	}
+
+	/**
+	 * Connection settings of the stock service. The secret comes from the constant
+	 * WOO2ODOO_STOCK_SECRET (wp-config.php, preferred) or else the saved setting.
+	 *
+	 * @return array{host:string,port:int,site:string,secret:string,timeout:float}
+	 */
+	public static function stock_service(): array {
+		$secret = defined( 'WOO2ODOO_STOCK_SECRET' ) ? (string) constant( 'WOO2ODOO_STOCK_SECRET' ) : (string) self::get( 'stock_service_secret', '' );
+		$port   = (int) self::get( 'stock_service_port', 8080 );
+		$timeout = (float) self::get( 'stock_service_timeout', 5 );
+		return array(
+			'host'    => trim( (string) self::get( 'stock_service_host', '' ) ),
+			'port'    => $port > 0 ? $port : 8080,
+			'site'    => trim( (string) self::get( 'stock_service_site', '' ) ),
+			'secret'  => trim( $secret ),
+			'timeout' => $timeout > 0 ? min( $timeout, 30.0 ) : 5.0,
+		);
 	}
 
 	/**

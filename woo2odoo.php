@@ -59,6 +59,7 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	WP_CLI::add_command( 'woo2odoo sync', array( 'Woo2Odoo\Woo2Odoo_CLI', 'sync' ) );
 	WP_CLI::add_command( 'woo2odoo backfill', array( 'Woo2Odoo\Woo2Odoo_CLI', 'backfill' ) );
 	WP_CLI::add_command( 'woo2odoo shadow', array( 'Woo2Odoo\Woo2Odoo_CLI', 'shadow' ) );
+	WP_CLI::add_command( 'woo2odoo stock-service', array( 'Woo2Odoo\Woo2Odoo_CLI', 'stock_service' ) );
 	WP_CLI::add_command( 'woo2odoo check-totals', array( 'Woo2Odoo\Woo2Odoo_CLI', 'check_totals' ) );
 }
 

@@ -337,10 +337,22 @@ final class Woo2Odoo_Plugin_Settings {
 					'type'        => 'select',
 					'default'     => 'true',
 					'section'     => 'export',
-					'description' => __( 'Disabled: no order, refund, cancellation or stock sync runs, from any hook or tool. The constant WOO2ODOO_SYNC_DISABLED (wp-config.php) disables it before the plugin is configured.', 'woo2odoo-plugin' ),
+					'description' => __( 'Disabled: nothing runs, no order, refund, cancellation, customer or stock sync, from any hook or tool. The constant WOO2ODOO_SYNC_DISABLED (wp-config.php) disables it before the plugin is configured.', 'woo2odoo-plugin' ),
 					'options'     => array(
 						'true'  => __( 'Enabled', 'woo2odoo-plugin' ),
 						'false' => __( 'Disabled', 'woo2odoo-plugin' ),
+					),
+				);
+				// Orders-only switch: a store that only wants stock (B2B) turns this off.
+				$settings_fields['sync_orders']          = array(
+					'name'        => __( 'Send orders and customers to Odoo', 'woo2odoo-plugin' ),
+					'type'        => 'select',
+					'default'     => 'true',
+					'section'     => 'export',
+					'description' => __( 'Disabled: WooCommerce orders, refunds, cancellations and customers are NOT sent to Odoo; the stock sync keeps running. Needs the master switch enabled. The constant WOO2ODOO_ORDERS_DISABLED (wp-config.php) does the same before the plugin is configured.', 'woo2odoo-plugin' ),
+					'options'     => array(
+						'true'  => __( 'Enabled', 'woo2odoo-plugin' ),
+						'false' => __( 'Disabled (stock only)', 'woo2odoo-plugin' ),
 					),
 				);
 				$settings_fields['shadow_mode']          = array(
@@ -476,6 +488,52 @@ final class Woo2Odoo_Plugin_Settings {
 						'twicedaily' => __( 'Twice daily', 'woo2odoo-plugin' ),
 						'daily'      => __( 'Daily', 'woo2odoo-plugin' ),
 					),
+				);
+				$settings_fields['stock_source']         = array(
+					'name'        => __( 'Stock source', 'woo2odoo-plugin' ),
+					'type'        => 'select',
+					'default'     => 'odoo',
+					'section'     => 'export',
+					'description' => __( 'Odoo: the job reads Odoo stock product by product (default). Stock service: the job downloads this site\'s stock from the shared stock service in one call and never touches Odoo; if the service fails, stock is left as it was.', 'woo2odoo-plugin' ),
+					'options'     => array(
+						'odoo'    => __( 'Odoo directly', 'woo2odoo-plugin' ),
+						'service' => __( 'Stock service', 'woo2odoo-plugin' ),
+					),
+				);
+				$settings_fields['stock_service_host']   = array(
+					'name'        => __( 'Stock service host', 'woo2odoo-plugin' ),
+					'type'        => 'text',
+					'default'     => '',
+					'section'     => 'export',
+					'description' => __( 'IP or name of the stock service on the private network (no http://, no port).', 'woo2odoo-plugin' ),
+				);
+				$settings_fields['stock_service_port']   = array(
+					'name'        => __( 'Stock service port', 'woo2odoo-plugin' ),
+					'type'        => 'text',
+					'default'     => '8080',
+					'section'     => 'export',
+					'description' => __( 'TCP port of the stock service. Empty: 8080.', 'woo2odoo-plugin' ),
+				);
+				$settings_fields['stock_service_site']   = array(
+					'name'        => __( 'Stock service site id', 'woo2odoo-plugin' ),
+					'type'        => 'text',
+					'default'     => '',
+					'section'     => 'export',
+					'description' => __( 'Name of this site in the service (for example b2b). Letters, digits, - and _.', 'woo2odoo-plugin' ),
+				);
+				$settings_fields['stock_service_secret'] = array(
+					'name'        => __( 'Stock service secret', 'woo2odoo-plugin' ),
+					'type'        => 'password',
+					'default'     => '',
+					'section'     => 'export',
+					'description' => __( 'Shared signing secret (at least 32 characters). Better: define WOO2ODOO_STOCK_SECRET in wp-config.php, which overrides this field. Test with: wp woo2odoo stock-service test', 'woo2odoo-plugin' ),
+				);
+				$settings_fields['stock_service_timeout'] = array(
+					'name'        => __( 'Stock service timeout (seconds)', 'woo2odoo-plugin' ),
+					'type'        => 'text',
+					'default'     => '5',
+					'section'     => 'export',
+					'description' => __( 'How long to wait for the service before the job gives up and leaves stock as it was. Empty: 5.', 'woo2odoo-plugin' ),
 				);
 				break;
 			case 'testing':
