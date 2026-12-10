@@ -528,6 +528,25 @@ final class Woo2Odoo_Plugin_Settings {
 					'section'     => 'export',
 					'description' => __( 'Shared signing secret (at least 32 characters). Better: define WOO2ODOO_STOCK_SECRET in wp-config.php, which overrides this field. Test with: wp woo2odoo stock-service test', 'woo2odoo-plugin' ),
 				);
+				$settings_fields['stock_reservations']    = array(
+					'name'        => __( 'Cart and order holds', 'woo2odoo-plugin' ),
+					'type'        => 'select',
+					'default'     => 'off',
+					'section'     => 'export',
+					'description' => __( 'Off: nothing is sent. Shadow: read-only, logs what the service would refuse (WC logs, source woo2odoo-reservations) and never blocks a customer. On: carts hold stock in the service and checkout is refused when it is not there; if the service is down the customer is never blocked. Needs the stock service settings below. Do not turn on for a store whose orders do not reach Odoo through this plugin.', 'woo2odoo-plugin' ),
+					'options'     => array(
+						'off'    => __( 'Off', 'woo2odoo-plugin' ),
+						'shadow' => __( 'Shadow (log only)', 'woo2odoo-plugin' ),
+						'on'     => __( 'On', 'woo2odoo-plugin' ),
+					),
+				);
+				$settings_fields['reservation_ttl_minutes'] = array(
+					'name'        => __( 'Cart hold time (minutes)', 'woo2odoo-plugin' ),
+					'type'        => 'text',
+					'default'     => '',
+					'section'     => 'export',
+					'description' => __( 'How long a cart holds its units after the last change. Empty: the service default for this site. The service applies its own minimum and maximum.', 'woo2odoo-plugin' ),
+				);
 				$settings_fields['stock_service_timeout'] = array(
 					'name'        => __( 'Stock service timeout (seconds)', 'woo2odoo-plugin' ),
 					'type'        => 'text',

@@ -109,6 +109,22 @@ class Woo2Odoo_Config {
 			: self::STOCK_SOURCE_ODOO;
 	}
 
+	/** Cart and order holds in the stock service: off, shadow (read-only check, logs what would be refused) or on. */
+	public static function reservations_mode(): string {
+		$mode = (string) self::get( 'stock_reservations', 'off' );
+		return in_array( $mode, array( 'shadow', 'on' ), true ) ? $mode : 'off';
+	}
+
+	/**
+	 * Seconds a cart hold lasts, from the setting in minutes. Null = let the service use its own default.
+	 *
+	 * @return int|null
+	 */
+	public static function reservation_ttl_s(): ?int {
+		$minutes = (int) self::get( 'reservation_ttl_minutes', 0 );
+		return $minutes > 0 ? $minutes * 60 : null;
+	}
+
 	/**
 	 * Connection settings of the stock service. The secret comes from the constant
 	 * WOO2ODOO_STOCK_SECRET (wp-config.php, preferred) or else the saved setting.

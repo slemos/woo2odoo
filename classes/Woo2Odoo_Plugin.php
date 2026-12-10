@@ -94,6 +94,9 @@ final class Woo2Odoo_Plugin {
 		// Post Types - End
 		add_action( 'init', array( $this, 'load_plugin_textdomain' ) );
 
+		// Cart and order holds in the stock service (nothing registered while the mode is off).
+		Woo2Odoo_Stock_Reservations_Hooks::register();
+
 		// Auto-sync orders to Odoo when status changes to processing or on-hold
 		add_action( 'woocommerce_order_status_processing', array( $this, 'auto_sync_order' ), 10, 1 );
 		add_action( 'woocommerce_order_status_on-hold', array( $this, 'auto_sync_order' ), 10, 1 );
