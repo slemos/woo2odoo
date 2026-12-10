@@ -285,11 +285,16 @@ final class Woo2Odoo_Plugin {
 	 * @since   1.0.0
 	 */
 	public function run_stock_sync(): void {
-		// The master switch also stops the Odoo -> WC stock import.
-		if ( ! Woo2Odoo_Config::sync_enabled() ) {
+		// The master switch stops every stock job. The orders switch does not: a store
+		// that only wants stock (B2B) keeps receiving it.
+		if ( ! Woo2Odoo_Config::stock_enabled() ) {
 			return;
 		}
 		try {
+			if ( Woo2Odoo_Config::STOCK_SOURCE_SERVICE === Woo2Odoo_Config::stock_source() ) {
+				( new Woo2Odoo_Stock_Service_Sync() )->run(); // Logs its own result; never builds an Odoo client.
+				return;
+			}
 			$client         = new Woo2Odoo_Client();
 			$stock_manager  = new Woo2Odoo_Stock_Manager( $client );
 			$stats          = $stock_manager->sync_all();

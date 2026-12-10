@@ -614,4 +614,47 @@ class Woo2Odoo_CLI {
 
 		return array_slice( $orders, 0, $limit );
 	}
+
+	/**
+	 * Stock service: test the connection or run the stock job once.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <action>
+	 * : `test` calls /limits (signature, address and site id are checked); `sync` runs the stock job now.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp woo2odoo stock-service test
+	 *     wp woo2odoo stock-service sync
+	 *
+	 * @when after_wp_load
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 */
+	public function stock_service( array $args, array $assoc_args ): void {
+		$action = $args[0] ?? '';
+		if ( 'test' === $action ) {
+			try {
+				$limits = ( new Woo2Odoo_Stock_Service() )->limits();
+			} catch ( \Throwable $e ) {
+				\WP_CLI::error( $e->getMessage() );
+			}
+			\WP_CLI::success( sprintf( 'Connected as "%s". Snapshot age: %s s.', $limits['site'] ?? '?', $limits['snapshot_age_s'] ?? 'unknown' ) );
+			return;
+		}
+		if ( 'sync' === $action ) {
+			if ( ! Woo2Odoo_Config::stock_enabled() ) {
+				\WP_CLI::error( 'The master switch is disabled; nothing was changed.' );
+			}
+			$stats = ( new Woo2Odoo_Stock_Service_Sync() )->run();
+			if ( null !== $stats['aborted'] ) {
+				\WP_CLI::error( 'Stock left as it was: ' . $stats['aborted'] );
+			}
+			\WP_CLI::success( sprintf( 'updated %d, unchanged %d, not in the service %d, no SKU %d.', $stats['updated'], $stats['unchanged'], $stats['not_found'], $stats['skipped'] ) );
+			return;
+		}
+		\WP_CLI::error( 'Use: wp woo2odoo stock-service test|sync' );
+	}
 }
