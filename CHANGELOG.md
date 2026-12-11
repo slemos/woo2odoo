@@ -11,6 +11,10 @@ Release notes are also published as [GitHub Releases](https://github.com/slemos/
 
 ## [Unreleased]
 
+---
+
+## [1.7.0] - 2026-12-11
+
 ### Added
 - **Reservas de stock en el servicio compartido (carros y pedidos).** Ajuste "Cart and order holds" (`stock_reservations`, pestaña Export) con tres modos: **off** (por defecto, no envía nada), **shadow** (solo lectura: consulta qué podría reservar cada carro y registra en los logs de WC, fuente `woo2odoo-reservations`, lo que el servicio no alcanzaría a cubrir; nunca escribe) y **on**.
   - **Nunca frena ni rechaza al cliente.** Todas las llamadas al servicio se hacen después de entregar la página (`Woo2Odoo_Deferred`: hook `shutdown` + `fastcgi_finish_request()` bajo PHP-FPM; sin FPM corren al final de la petición). Si fallan se ignoran, sin reintentos. No hay chequeo en el checkout: el pedido siempre se crea y, si el servicio indica que no alcanzaba, queda una nota en el pedido y un log para resolverlo a mano.
