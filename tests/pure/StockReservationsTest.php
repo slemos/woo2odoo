@@ -165,4 +165,50 @@ class StockReservationsTest extends Woo2Odoo_Pure_TestCase {
 		( new \Woo2Odoo\Woo2Odoo_Order_Manager( $this->client( new FakeOdooRpc() ) ) )->order_sync( 702 );
 		$this->assertSame( array(), WP_Stub_State::$actions );
 	}
+
+	public function test_shadow_reads_with_the_short_timeout_and_keeps_checking_after_an_unknown_sku(): void {
+		$this->mode( 'shadow' );
+		$r = $this->res(
+			fn( $m, $url ) => str_contains( $url, 'sku=UNKNOWN' )
+				? array( 404, array( 'ok' => false, 'error' => 'unknown_sku' ) )
+				: array( 200, array( 'ok' => true, 'sku' => 'B', 'view' => 1, 'reservable' => 1, 'mine' => 0 ) )
+		);
+		$r->cart( 'u1', array( 'UNKNOWN' => 1, 'B' => 5 ) );
+		$this->assertCount( 2, $this->seen, 'the second line is still checked' );
+		$this->assertSame( array( 0.8, 0.8 ), array( $this->seen[0]['timeout'], $this->seen[1]['timeout'] ) );
+	}
+
+	public function test_shadow_stops_and_reports_degraded_on_a_server_error(): void {
+		$this->mode( 'shadow' );
+		$out = $this->res( array( 500, array( 'ok' => false, 'error' => 'internal' ) ) )->cart( 'u1', array( 'A' => 1, 'B' => 1 ) );
+		$this->assertCount( 1, $this->seen );
+		$this->assertTrue( $out['degraded'] );
+	}
+
+	public function test_deferred_jobs_run_once_in_order_and_a_failing_job_does_not_stop_the_rest(): void {
+		$ran = array();
+		\Woo2Odoo\Woo2Odoo_Deferred::defer( function () use ( &$ran ) { $ran[] = 'a'; } );
+		\Woo2Odoo\Woo2Odoo_Deferred::defer( function () { throw new \RuntimeException( 'boom' ); } );
+		\Woo2Odoo\Woo2Odoo_Deferred::defer( function () use ( &$ran ) { $ran[] = 'c'; } );
+		$this->assertSame( array(), $ran, 'nothing runs while the request is still being served' );
+		$this->assertSame( 3, \Woo2Odoo\Woo2Odoo_Deferred::pending() );
+		\Woo2Odoo\Woo2Odoo_Deferred::flush();
+		\Woo2Odoo\Woo2Odoo_Deferred::flush();
+		$this->assertSame( array( 'a', 'c' ), $ran );
+		$this->assertSame( 0, \Woo2Odoo\Woo2Odoo_Deferred::pending() );
+	}
+
+	public function test_the_five_minute_schedule_needs_the_stock_service(): void {
+		$five = \Woo2Odoo\Woo2Odoo_Config::FREQ_5MIN;
+		$this->assertSame( $five, \Woo2Odoo\Woo2Odoo_Config::stock_frequency( array( 'odoo_import_stocks_frequency' => $five, 'stock_source' => 'service' ) ) );
+		$this->assertSame( 'hourly', \Woo2Odoo\Woo2Odoo_Config::stock_frequency( array( 'odoo_import_stocks_frequency' => $five, 'stock_source' => 'odoo' ) ) );
+		$this->assertSame( 'hourly', \Woo2Odoo\Woo2Odoo_Config::stock_frequency( array( 'odoo_import_stocks_frequency' => $five ) ) );
+		$this->assertSame( 'daily', \Woo2Odoo\Woo2Odoo_Config::stock_frequency( array() ) );
+		$this->assertSame( 'twicedaily', \Woo2Odoo\Woo2Odoo_Config::stock_frequency( array( 'odoo_import_stocks_frequency' => 'twicedaily', 'stock_source' => 'service' ) ) );
+	}
+
+	public function test_the_order_note_says_what_is_missing(): void {
+		$text = \Woo2Odoo\Woo2Odoo_Stock_Reservations_Hooks::describe( array( array( 'sku' => 'A', 'requested' => 3, 'available' => 1 ) ) );
+		$this->assertSame( 'A: pedido 3, disponible 1', $text );
+	}
 }

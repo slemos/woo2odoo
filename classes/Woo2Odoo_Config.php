@@ -109,6 +109,23 @@ class Woo2Odoo_Config {
 			: self::STOCK_SOURCE_ODOO;
 	}
 
+	/** Cron schedule of the stock job every five minutes (only meaningful with the stock service as source). */
+	public const FREQ_5MIN = 'woo2odoo_every_5_minutes';
+
+	/**
+	 * Cron schedule for the stock job from the saved export settings. The 5-minute schedule is only honoured
+	 * when the stock comes from the service: reading Odoo product by product that often is not allowed.
+	 *
+	 * @param array $export Export settings.
+	 */
+	public static function stock_frequency( array $export ): string {
+		$frequency = (string) ( $export['odoo_import_stocks_frequency'] ?? 'daily' );
+		if ( self::FREQ_5MIN === $frequency && self::STOCK_SOURCE_SERVICE !== (string) ( $export['stock_source'] ?? '' ) ) {
+			return 'hourly';
+		}
+		return $frequency;
+	}
+
 	/** Cart and order holds in the stock service: off, shadow (read-only check, logs what would be refused) or on. */
 	public static function reservations_mode(): string {
 		$mode = (string) self::get( 'stock_reservations', 'off' );

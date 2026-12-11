@@ -6,11 +6,15 @@
  * order's holds at checkout, and frees them when the order is cancelled. The service is the gate:
  * what the shop displays is only advisory.
  *
+ * Nothing here may slow down or refuse a customer: the hooks call it through Woo2Odoo_Deferred, after the
+ * page has been delivered, and an answer of "not enough stock" is only logged (cart) or written as a note on
+ * the order. The return values are for those logs and for the tests.
+ *
  * Modes (setting `stock_reservations`):
  *  - off:    nothing is sent.
  *  - shadow: read-only. Asks the service what each cart could hold and logs what WOULD be refused. Never
  *            writes a hold and never blocks a customer, so it can run on a live shop.
- *  - on:     writes holds and refuses checkout when the service says the stock is not there.
+ *  - on:     writes holds. A refusal by the service is reported in the result, never shown to the customer.
  *
  * Fail open: when the service is down, slow or misconfigured, the customer is never blocked; the shop
  * falls back to the stock it already shows.
@@ -18,6 +22,9 @@
  * @package Woo2Odoo
  */
 namespace Woo2Odoo;
+
+use Throwable;
+use RuntimeException;
 
 /**
  * Class Woo2Odoo_Stock_Reservations
@@ -40,11 +47,15 @@ class Woo2Odoo_Stock_Reservations {
 	 * @param array<string,int>  $items   sku => quantity (all lines of the cart).
 	 * @param string|null        $email   Customer e-mail, stored with the hold.
 	 * @param string|null        $user_ref Customer id on the site.
-	 * @return array{ok:bool,short:array,degraded:bool} ok=false only in mode "on" when the service refused.
+	 * @return array{ok:bool,short:array,degraded:bool} ok=false only in mode "on" when the service said there is not enough stock.
 	 */
 	public function cart( string $ref, array $items, ?string $email = null, ?string $user_ref = null ): array {
 		$mode   = Woo2Odoo_Config::reservations_mode();
-		$result = array( 'ok' => true, 'short' => array(), 'degraded' => false );
+		$result = array(
+			'ok'       => true,
+			'short'    => array(),
+			'degraded' => false,
+		);
 		if ( 'off' === $mode ) {
 			return $result;
 		}
@@ -53,7 +64,14 @@ class Woo2Odoo_Stock_Reservations {
 			if ( 'shadow' === $mode ) {
 				$short = $this->shadow_short( $ref, $items );
 				if ( $short ) {
-					$this->log( 'info', 'shadow: the service would refuse this cart', array( 'ref' => $ref, 'short' => $short ) );
+					$this->log(
+						'info',
+						'shadow: the service would refuse this cart',
+						array(
+							'ref'   => $ref,
+							'short' => $short,
+						)
+					);
 				}
 				return $result;
 			}
@@ -78,13 +96,35 @@ class Woo2Odoo_Stock_Reservations {
 			if ( 409 === $status && is_array( $data ) && 'insufficient_stock' === ( $data['error'] ?? '' ) ) {
 				$result['ok']    = false;
 				$result['short'] = (array) ( $data['items'] ?? array() );
+				$this->log(
+					'info',
+					'cart not held: not enough stock',
+					array(
+						'ref'   => $ref,
+						'short' => $result['short'],
+					)
+				);
 			} elseif ( $status < 200 || $status >= 300 ) {
-				$result['degraded'] = true; // the service said something else (limits, 5xx): do not block.
-				$this->log( 'warning', 'reserve not applied', array( 'ref' => $ref, 'status' => $status ) );
+				$result['degraded'] = true; // the service said something else (limits, 5xx).
+				$this->log(
+					'warning',
+					'reserve not applied',
+					array(
+						'ref'    => $ref,
+						'status' => $status,
+					)
+				);
 			}
-		} catch ( \Throwable $e ) {
+		} catch ( Throwable $e ) {
 			$result['degraded'] = true;
-			$this->log( 'warning', 'stock service not reachable, cart not held', array( 'ref' => $ref, 'why' => $e->getMessage() ) );
+			$this->log(
+				'warning',
+				'stock service not reachable, cart not held',
+				array(
+					'ref' => $ref,
+					'why' => $e->getMessage(),
+				)
+			);
 		}
 		return $result;
 	}
@@ -95,7 +135,11 @@ class Woo2Odoo_Stock_Reservations {
 	 * @return array{ok:bool,short:array,degraded:bool}
 	 */
 	public function order( string $ref, string $order_id, array $items, ?string $email = null, ?string $user_ref = null ): array {
-		$result = array( 'ok' => true, 'short' => array(), 'degraded' => false );
+		$result = array(
+			'ok'       => true,
+			'short'    => array(),
+			'degraded' => false,
+		);
 		if ( 'on' !== Woo2Odoo_Config::reservations_mode() || ! $items ) {
 			return $result;
 		}
@@ -118,16 +162,30 @@ class Woo2Odoo_Stock_Reservations {
 			} elseif ( $status < 200 || $status >= 300 ) {
 				$result['degraded'] = true;
 			}
-		} catch ( \Throwable $e ) {
+		} catch ( Throwable $e ) {
 			$result['degraded'] = true;
-			$this->log( 'warning', 'stock service not reachable, order not held', array( 'order_id' => $order_id, 'why' => $e->getMessage() ) );
+			$this->log(
+				'warning',
+				'stock service not reachable, order not held',
+				array(
+					'order_id' => $order_id,
+					'why'      => $e->getMessage(),
+				)
+			);
 		}
 		return $result;
 	}
 
 	/** The order changed status on the site: cancelled, failed, refunded or trashed orders free their units. */
 	public function order_status( string $order_id, string $status ): void {
-		$this->notify( '/order/status', array( 'order_id' => $order_id, 'status' => $status ), 'status' );
+		$this->notify(
+			'/order/status',
+			array(
+				'order_id' => $order_id,
+				'status'   => $status,
+			),
+			'status'
+		);
 	}
 
 	/** Odoo now has the order: tell the service so it can stop counting the hold once Odoo's own numbers include it. */
@@ -147,10 +205,24 @@ class Woo2Odoo_Stock_Reservations {
 		try {
 			list( $status ) = $this->service->post( $target, $body, null, self::TIMEOUT );
 			if ( $status < 200 || $status >= 300 ) {
-				$this->log( 'warning', 'service did not accept the order ' . $what, array( 'order_id' => $body['order_id'], 'status' => $status ) );
+				$this->log(
+					'warning',
+					'service did not accept the order ' . $what,
+					array(
+						'order_id' => $body['order_id'],
+						'status'   => $status,
+					)
+				);
 			}
-		} catch ( \Throwable $e ) {
-			$this->log( 'warning', 'stock service not reachable (order ' . $what . ')', array( 'order_id' => $body['order_id'], 'why' => $e->getMessage() ) );
+		} catch ( Throwable $e ) {
+			$this->log(
+				'warning',
+				'stock service not reachable (order ' . $what . ')',
+				array(
+					'order_id' => $body['order_id'],
+					'why'      => $e->getMessage(),
+				)
+			);
 		}
 	}
 
@@ -163,9 +235,19 @@ class Woo2Odoo_Stock_Reservations {
 	private function shadow_short( string $ref, array $items ): array {
 		$short = array();
 		foreach ( $items as $sku => $qty ) {
-			$data = $this->service->get( '/available?sku=' . rawurlencode( (string) $sku ) . '&ref=' . rawurlencode( $ref ) );
+			list( $status, $data ) = $this->service->request( 'GET', '/available?sku=' . rawurlencode( (string) $sku ) . '&ref=' . rawurlencode( $ref ), '', self::TIMEOUT );
+			if ( 404 === $status ) {
+				continue; // The service does not know this SKU: nothing to compare, keep checking the other lines.
+			}
+			if ( $status < 200 || $status >= 300 || ! is_array( $data ) ) {
+				throw new RuntimeException( 'stock service answered HTTP ' . $status );
+			}
 			if ( isset( $data['reservable'] ) && $qty > (int) $data['reservable'] ) {
-				$short[] = array( 'sku' => (string) $sku, 'requested' => $qty, 'reservable' => (int) $data['reservable'] );
+				$short[] = array(
+					'sku'        => (string) $sku,
+					'requested'  => $qty,
+					'reservable' => (int) $data['reservable'],
+				);
 			}
 		}
 		return $short;
@@ -178,7 +260,10 @@ class Woo2Odoo_Stock_Reservations {
 	private function lines( array $items ): array {
 		$out = array();
 		foreach ( $items as $sku => $qty ) {
-			$out[] = array( 'sku' => (string) $sku, 'qty' => (int) $qty );
+			$out[] = array(
+				'sku' => (string) $sku,
+				'qty' => (int) $qty,
+			);
 		}
 		return $out;
 	}

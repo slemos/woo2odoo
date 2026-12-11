@@ -484,6 +484,7 @@ final class Woo2Odoo_Plugin_Settings {
 					'section'     => 'export',
 					'description' => __( 'How often to synchronize product stock from Odoo', 'woo2odoo-plugin' ),
 					'options'     => array(
+						\Woo2Odoo\Woo2Odoo_Config::FREQ_5MIN => __( 'Every 5 minutes (stock service source only; falls back to hourly otherwise)', 'woo2odoo-plugin' ),
 						'hourly'     => __( 'Every hour', 'woo2odoo-plugin' ),
 						'twicedaily' => __( 'Twice daily', 'woo2odoo-plugin' ),
 						'daily'      => __( 'Daily', 'woo2odoo-plugin' ),

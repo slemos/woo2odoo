@@ -80,7 +80,9 @@ class Woo2Odoo_Stock_Service_Sync {
 			}
 			$this->apply( $product, (int) $view['items'][ $sku ] ) ? ++$stats['updated'] : ++$stats['unchanged'];
 		}
-		$this->log( 'info', 'Stock service sync completed', $stats + array( 'snapshot_age_s' => $view['age'] ) );
+		if ( $stats['updated'] > 0 ) { // Runs every few minutes: only leave a trace when something changed.
+			$this->log( 'info', 'Stock service sync completed', $stats + array( 'snapshot_age_s' => $view['age'] ) );
+		}
 		return $stats;
 	}
 

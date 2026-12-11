@@ -70,7 +70,7 @@ function woo2odoo_on_activate() {
 	$export_settings = get_option( 'Woo2Odoo-plugin-export', array() );
 	if ( ! empty( $export_settings['odoo_import_update_stocks'] ) && 'true' === $export_settings['odoo_import_update_stocks'] ) {
 		if ( ! wp_next_scheduled( 'odoo_process_import_update_stocks' ) ) {
-			$frequency = $export_settings['odoo_import_stocks_frequency'] ?? 'daily';
+			$frequency = \Woo2Odoo\Woo2Odoo_Config::stock_frequency( $export_settings );
 			wp_schedule_event( time(), $frequency, 'odoo_process_import_update_stocks' );
 		}
 	}
