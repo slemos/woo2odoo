@@ -139,6 +139,10 @@ class Woo2Odoo_Order_Manager {
 			$order->delete_meta_data( '_woo2odoo_sync_error' );
 		}
 		$order->save();
+		if ( 'synced' === $status ) {
+			// Lets the stock service know Odoo now holds this order's units itself.
+			do_action( 'woo2odoo_order_synced', $order_id, (int) $order->get_meta( '_odoo_sale_order_id' ) );
+		}
 	}
 
 	public function order_sync( $order_id ) {

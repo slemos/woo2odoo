@@ -94,6 +94,9 @@ final class Woo2Odoo_Plugin {
 		// Post Types - End
 		add_action( 'init', array( $this, 'load_plugin_textdomain' ) );
 
+		// Cart and order holds in the stock service (nothing registered while the mode is off).
+		Woo2Odoo_Stock_Reservations_Hooks::register();
+
 		// Auto-sync orders to Odoo when status changes to processing or on-hold
 		add_action( 'woocommerce_order_status_processing', array( $this, 'auto_sync_order' ), 10, 1 );
 		add_action( 'woocommerce_order_status_on-hold', array( $this, 'auto_sync_order' ), 10, 1 );
@@ -110,6 +113,9 @@ final class Woo2Odoo_Plugin {
 
 		// Warn (never fix) when the Woo total differs from the Odoo sale order total.
 		Woo2Odoo_Total_Check::register();
+
+		// Every-5-minutes schedule for the stock job (stock service source only).
+		add_filter( 'cron_schedules', array( $this, 'add_cron_schedules' ) );
 
 		// Stock sync cron hook
 		add_action( 'odoo_process_import_update_stocks', array( $this, 'run_stock_sync' ) );
@@ -254,7 +260,7 @@ final class Woo2Odoo_Plugin {
 		$export_settings = get_option( 'Woo2Odoo-plugin-export', array() );
 		if ( ! empty( $export_settings['odoo_import_update_stocks'] ) && 'true' === $export_settings['odoo_import_update_stocks'] ) {
 			if ( ! wp_next_scheduled( 'odoo_process_import_update_stocks' ) ) {
-				$frequency = $export_settings['odoo_import_stocks_frequency'] ?? 'daily';
+				$frequency = Woo2Odoo_Config::stock_frequency( $export_settings );
 				wp_schedule_event( time(), $frequency, 'odoo_process_import_update_stocks' );
 			}
 		}
@@ -305,6 +311,20 @@ final class Woo2Odoo_Plugin {
 	}
 
 	/**
+	 * Register the 5-minute cron schedule.
+	 *
+	 * @param array $schedules Existing schedules.
+	 * @return array
+	 */
+	public function add_cron_schedules( $schedules ) {
+		$schedules[ Woo2Odoo_Config::FREQ_5MIN ] = array(
+			'interval' => 300,
+			'display'  => __( 'Every 5 minutes', 'woo2odoo-plugin' ),
+		);
+		return $schedules;
+	}
+
+	/**
 	 * Reschedule the stock sync cron based on updated settings.
 	 * Called when the 'Woo2Odoo-plugin-export' option is updated.
 	 *
@@ -317,7 +337,7 @@ final class Woo2Odoo_Plugin {
 		wp_clear_scheduled_hook( 'odoo_process_import_update_stocks' );
 
 		if ( isset( $new_value['odoo_import_update_stocks'] ) && 'true' === $new_value['odoo_import_update_stocks'] ) {
-			$frequency = $new_value['odoo_import_stocks_frequency'] ?? 'daily';
+			$frequency = Woo2Odoo_Config::stock_frequency( (array) $new_value );
 			wp_schedule_event( time(), $frequency, 'odoo_process_import_update_stocks' );
 		}
 	}
@@ -343,7 +363,7 @@ final class Woo2Odoo_Plugin {
 		$enabled         = ! empty( $export_settings['odoo_import_update_stocks'] ) && 'true' === $export_settings['odoo_import_update_stocks'];
 
 		if ( $enabled && ! wp_next_scheduled( 'odoo_process_import_update_stocks' ) ) {
-			$frequency = $export_settings['odoo_import_stocks_frequency'] ?? 'daily';
+			$frequency = Woo2Odoo_Config::stock_frequency( $export_settings );
 			wp_schedule_event( time(), $frequency, 'odoo_process_import_update_stocks' );
 		} elseif ( ! $enabled ) {
 			wp_clear_scheduled_hook( 'odoo_process_import_update_stocks' );

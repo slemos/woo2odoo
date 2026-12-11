@@ -43,6 +43,8 @@ final class WP_Stub_State {
 	public static $logs = array();
 	/** @var array<string,mixed> */
 	public static $cache = array();
+	/** @var array<int,array> do_action calls: [hook, args] */
+	public static $actions = array();
 
 	public static function reset(): void {
 		self::$options            = array();
@@ -53,6 +55,7 @@ final class WP_Stub_State {
 		self::$wc_get_order_calls = 0;
 		self::$logs               = array();
 		self::$cache              = array();
+		self::$actions            = array();
 		$GLOBALS['wpdb']          = new Fake_WPDB();
 	}
 }
@@ -72,6 +75,9 @@ function add_filter( $hook, $cb, $priority = 10, $accepted_args = 1 ) {
 }
 function add_action( $hook, $cb, $priority = 10, $accepted_args = 1 ) {
 	return add_filter( $hook, $cb, $priority, $accepted_args );
+}
+function do_action( $hook, ...$args ) {
+	WP_Stub_State::$actions[] = array( $hook, $args );
 }
 function apply_filters( $hook, $value, ...$args ) {
 	if ( empty( WP_Stub_State::$filters[ $hook ] ) ) {

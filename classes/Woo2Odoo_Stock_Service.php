@@ -63,13 +63,17 @@ class Woo2Odoo_Stock_Service {
 	}
 
 	/**
-	 * Signed GET.
+	 * Signed request. Returns the HTTP status and the decoded JSON (null if the answer is not JSON).
 	 *
-	 * @param string $target Path with optional query, e.g. "/stock".
-	 * @return array Decoded JSON answer (always has ok = true).
-	 * @throws \RuntimeException On configuration, transport, HTTP or service errors.
+	 * @param string      $method  GET or POST.
+	 * @param string      $target  Path with optional query.
+	 * @param string      $body    Raw JSON body (it is exactly what gets signed and sent).
+	 * @param float|null  $timeout Seconds; default: the configured timeout.
+	 * @param string|null $idem    Idempotency-Key for POST.
+	 * @return array{0:int,1:?array}
+	 * @throws \RuntimeException On configuration or transport errors.
 	 */
-	public function get( string $target ): array {
+	public function request( string $method, string $target, string $body = '', ?float $timeout = null, ?string $idem = null ): array {
 		$this->assert_configured();
 		$ts      = (string) time();
 		$nonce   = bin2hex( random_bytes( 12 ) );
@@ -77,18 +81,49 @@ class Woo2Odoo_Stock_Service {
 			'X-PM-Site'      => $this->cfg['site'],
 			'X-PM-Timestamp' => $ts,
 			'X-PM-Nonce'     => $nonce,
-			'X-PM-Signature' => self::signature( $this->cfg['secret'], $ts, $nonce, 'GET', $target ),
+			'X-PM-Signature' => self::signature( $this->cfg['secret'], $ts, $nonce, $method, $target, $body ),
 		);
-		$url     = 'http://' . $this->cfg['host'] . ':' . $this->cfg['port'] . $target;
+		if ( '' !== $body ) {
+			$headers['Content-Type'] = 'application/json';
+		}
+		if ( null !== $idem ) {
+			$headers['Idempotency-Key'] = $idem;
+		}
+		$url = 'http://' . $this->cfg['host'] . ':' . $this->cfg['port'] . $target;
 
-		list( $status, $raw ) = call_user_func( $this->transport, 'GET', $url, $headers, '', $this->cfg['timeout'] );
-
+		list( $status, $raw ) = call_user_func( $this->transport, $method, $url, $headers, $body, $timeout ?? $this->cfg['timeout'] );
 		$data = json_decode( (string) $raw, true );
-		if ( $status < 200 || $status >= 300 || ! is_array( $data ) || empty( $data['ok'] ) ) {
-			$code = is_array( $data ) && isset( $data['error'] ) ? (string) $data['error'] : 'bad_answer';
-			throw new RuntimeException( sprintf( 'stock service answered HTTP %d (%s)', $status, preg_replace( '/[^a-z_]/', '', $code ) ) );
+		return array( (int) $status, is_array( $data ) ? $data : null );
+	}
+
+	/**
+	 * Signed GET.
+	 *
+	 * @param string $target Path with optional query, e.g. "/stock".
+	 * @return array Decoded JSON answer (always has ok = true).
+	 * @throws \RuntimeException On configuration, transport, HTTP or service errors.
+	 */
+	public function get( string $target ): array {
+		list( $status, $data ) = $this->request( 'GET', $target );
+		if ( $status < 200 || $status >= 300 || null === $data || empty( $data['ok'] ) ) {
+			$code = null !== $data && isset( $data['error'] ) ? (string) $data['error'] : 'bad_answer';
+			throw new \RuntimeException( sprintf( 'stock service answered HTTP %d (%s)', $status, preg_replace( '/[^a-z_]/', '', $code ) ) );
 		}
 		return $data;
+	}
+
+	/**
+	 * Signed POST of a JSON object. Does NOT throw on a refusal (409 and friends): the caller reads the status.
+	 *
+	 * @param string      $target  Path.
+	 * @param array       $body    Data to send.
+	 * @param string|null $idem    Idempotency-Key.
+	 * @param float|null  $timeout Seconds.
+	 * @return array{0:int,1:?array}
+	 * @throws \RuntimeException On configuration or transport errors.
+	 */
+	public function post( string $target, array $body, ?string $idem = null, ?float $timeout = null ): array {
+		return $this->request( 'POST', $target, (string) wp_json_encode( $body ), $timeout, $idem );
 	}
 
 	/** The limits of this site; the admin "test connection" call. */
