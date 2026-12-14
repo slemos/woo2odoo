@@ -159,8 +159,25 @@ class Woo2Odoo_Stock_Reservations {
 			if ( 409 === $status ) {
 				$result['ok']    = false;
 				$result['short'] = (array) ( $data['items'] ?? array() );
+				$this->log(
+					'info',
+					'order not held: not enough stock',
+					array(
+						'order_id' => $order_id,
+						'short'    => $result['short'],
+					)
+				);
 			} elseif ( $status < 200 || $status >= 300 ) {
 				$result['degraded'] = true;
+				// A rejected hold (bad signature 401, disabled site 403, limits, 5xx) used to leave no trace.
+				$this->log(
+					'warning',
+					'order not held: the service answered with an error',
+					array(
+						'order_id' => $order_id,
+						'status'   => $status,
+					)
+				);
 			}
 		} catch ( Throwable $e ) {
 			$result['degraded'] = true;
